@@ -39,6 +39,7 @@ Cloudflare Pages 镜像使用相同的构建命令，输出目录设为 `dist`�
 - 显示/隐藏元素图例
 - 球棍模型/空间填充模型切换
 - 重置视角
+- 设备无法启动 WebGL 时使用相同原子与框线的固定二维投影，仍可切换晶胞、点选间隙并查看推导
 - 1 个晶胞/2×2×2 晶胞切换
 - 每个结构配有知识卡片：中文名、英文名、典型物质、配位数、致密度、考研重点、易错点、一句话记忆
 
@@ -49,10 +50,15 @@ index.html
 css/style.css
 js/app.js
 js/crystalData.js
+js/crystalProjection.js
 js/renderer.js
 vendor/3Dmol-min.js
 README.md
 ```
+
+## 几何回归检查
+
+在项目根目录运行 `node scripts/check-crystal-geometry.mjs`、`node scripts/check-hexagonal.mjs`、`node scripts/check-bcc-interstitials.mjs`、`node scripts/check-hcp-interstitials.mjs`。检查使用实际绘制的原子、连线及截面坐标，不依赖浏览器或第三方包。
 
 ## 制作信息
 

@@ -44,10 +44,11 @@ window.CRYSTAL_CATEGORIES = [
   }
 ];
 
+const SPINEL_U = 0.2625;
 window.CRYSTAL_LIBRARY = {
-  "triclinic-p": bravais("triclinic-p", "简单三斜点阵", "Primitive Triclinic Lattice", "简单三斜", "三斜晶系", "a≠b≠c；α≠β≠γ≠90°", "三条边不同，三个夹角也都可不是直角。", makeBoxCorners("P"), { a: 1, b: 1.25, c: 1.45, alphaShift: 0.22, betaShift: 0.34 }),
-  "monoclinic-p": bravais("monoclinic-p", "简单单斜点阵", "Primitive Monoclinic Lattice", "简单单斜", "单斜晶系", "a≠b≠c；α=γ=90°，β≠90°", "只有一个夹角 β 偏离 90°。", makeBoxCorners("P"), { a: 1, b: 1.35, c: 1.45, betaShift: 0.36 }),
-  "monoclinic-c": bravais("monoclinic-c", "底心单斜点阵", "Base-Centered Monoclinic Lattice", "底心单斜", "单斜晶系", "a≠b≠c；α=γ=90°，β≠90°", "单斜晶胞在一对底面中心增加点阵点。", [...makeBoxCorners("P"), frac("P", 0.5, 0.5, 0), frac("P", 0.5, 0.5, 1)], { a: 1, b: 1.35, c: 1.45, betaShift: 0.36 }),
+  "triclinic-p": bravais("triclinic-p", "简单三斜点阵", "Primitive Triclinic Lattice", "简单三斜", "三斜晶系", "a≠b≠c；α≠β≠γ≠90°", "三条边不同，三个夹角也都可不是直角。", makeBoxCorners("P"), { a: 1, b: 1.25, c: 1.45, alpha: 77, beta: 72, gamma: 81 }),
+  "monoclinic-p": bravais("monoclinic-p", "简单单斜点阵", "Primitive Monoclinic Lattice", "简单单斜", "单斜晶系", "a≠b≠c；α=γ=90°，β≠90°", "只有一个夹角 β 偏离 90°。", makeBoxCorners("P"), { a: 1, b: 1.35, c: 1.45, beta: 76 }),
+  "monoclinic-c": bravais("monoclinic-c", "底心单斜点阵", "Base-Centered Monoclinic Lattice", "底心单斜", "单斜晶系", "a≠b≠c；α=γ=90°，β≠90°", "单斜晶胞在一对底面中心增加点阵点。", [...makeBoxCorners("P"), frac("P", 0.5, 0.5, 0), frac("P", 0.5, 0.5, 1)], { a: 1, b: 1.35, c: 1.45, beta: 76 }),
   "orthorhombic-p": bravais("orthorhombic-p", "简单正交点阵", "Primitive Orthorhombic Lattice", "简单正交", "正交晶系", "a≠b≠c；α=β=γ=90°", "三条边长都不同，但三个角都是直角。", makeBoxCorners("P"), { a: 1, b: 1.35, c: 1.65 }),
   "orthorhombic-c": bravais("orthorhombic-c", "底心正交点阵", "Base-Centered Orthorhombic Lattice", "底心正交", "正交晶系", "a≠b≠c；α=β=γ=90°", "正交晶胞在一对底面中心增加点阵点。", [...makeBoxCorners("P"), frac("P", 0.5, 0.5, 0), frac("P", 0.5, 0.5, 1)], { a: 1, b: 1.35, c: 1.65 }),
   "orthorhombic-i": bravais("orthorhombic-i", "体心正交点阵", "Body-Centered Orthorhombic Lattice", "体心正交", "正交晶系", "a≠b≠c；α=β=γ=90°", "正交晶胞内部增加体心点。", [...makeBoxCorners("P"), frac("P", 0.5, 0.5, 0.5)], { a: 1, b: 1.35, c: 1.65 }),
@@ -57,7 +58,7 @@ window.CRYSTAL_LIBRARY = {
     commonMistake: "六棱柱是组合展示单元，不是最小原胞；上下底面中心是点阵点，柱体内部没有 HCP 的 B 层原子。",
     memoryLine: "一句话记忆：六方底面，AA 重复；六棱柱含三个原胞。"
   },
-  "rhombohedral-r": bravais("rhombohedral-r", "菱方点阵", "Rhombohedral Lattice", "菱方", "菱方晶系", "a=b=c；α=β=γ≠90°", "三条边相等，但晶胞整体倾斜。", makeBoxCorners("P"), { a: 1, b: 1, c: 1, alphaShift: 0.34, betaShift: 0.22 }),
+  "rhombohedral-r": bravais("rhombohedral-r", "菱方点阵", "Rhombohedral Lattice", "菱方", "菱方晶系", "a=b=c；α=β=γ≠90°", "三条边相等，但晶胞整体倾斜。", makeBoxCorners("P"), { a: 1, b: 1, c: 1, alpha: 75, beta: 75, gamma: 75 }),
   "tetragonal-p": bravais("tetragonal-p", "简单四方点阵", "Primitive Tetragonal Lattice", "简单四方", "四方晶系", "a=b≠c；α=β=γ=90°", "底面为正方形，高度 c 与 a 不等。", makeBoxCorners("P"), { a: 1, b: 1, c: 1.45 }),
   "tetragonal-i": bravais("tetragonal-i", "体心四方点阵", "Body-Centered Tetragonal Lattice", "体心四方", "四方晶系", "a=b≠c；α=β=γ=90°", "简单四方点阵加体心点。", [...makeBoxCorners("P"), frac("P", 0.5, 0.5, 0.5)], { a: 1, b: 1, c: 1.45 }),
   "cubic-p": bravais("cubic-p", "简单立方点阵", "Primitive Cubic Lattice", "简单立方", "立方晶系", "a=b=c；α=β=γ=90°", "只在 8 个角点有点阵点。", makeBoxCorners("P"), { a: 1, b: 1, c: 1 }),
@@ -91,7 +92,7 @@ window.CRYSTAL_LIBRARY = {
       octa: interstitialDetail("典型八面体间隙", "正八面体", "6 个", "r/R=√2−1≈0.414", Math.sqrt(2) - 1, "R=a/2", "r=(√2−1)a/2≈0.207a", "d=R+r=a/√2≈0.707a", "R−r=(2−√2)a/2≈0.293a；r 比 R 小 58.6%", "理想 HCP 中，相邻 A、B 层各 3 个金属原子围成正八面体，12 条棱长均为 a。间隙高度为 z/c=1/4、3/4，不在 z/c=1/2 的 B 层原子位置。")
     }
   ),
-  "substitutional-solid-solution": crystal("substitutional-solid-solution", "置换固溶体", "置换固溶体", "Substitutional Solid Solution", "Cu-Ni、Cu-Zn、Ag-Au", "母相晶格，溶质原子替代部分基体原子", "", "", "溶质与基体原子半径差通常较小，常以 |rA-rB|/rA < 15% 作为经验条件", "", "", "", "", "理解溶质原子占据原来基体原子的正常晶格位置，晶体点阵总体仍保持母相类型。", "不要把置换固溶体理解成溶质原子挤进空隙；它是替代正常晶格位置。", "一句话记忆：大小相近，替位进入。", substitutionalSolidSolutionAtoms(), { a: 1, b: 1, c: 1 }, 0.72),
+  "substitutional-solid-solution": { ...crystal("substitutional-solid-solution", "置换固溶体", "置换固溶体", "Substitutional Solid Solution", "Cu-Ni、Cu-Zn、Ag-Au", "母相晶格，溶质原子替代部分基体原子", "", "", "溶质与基体原子半径差通常较小，常以 |rA-rB|/rA < 15% 作为经验条件", "", "", "", "", "理解溶质原子占据原来基体原子的正常晶格位置，晶体点阵总体仍保持母相类型。", "不要把置换固溶体理解成溶质原子挤进空隙；它是替代正常晶格位置。", "一句话记忆：大小相近，替位进入。", [...makeBoxCorners("M"), ...faceCenters("M")], { a: 1, b: 1, c: 1 }, 0.72), elementAt: substitutionalElement },
   "interstitial-solid-solution": crystal("interstitial-solid-solution", "间隙固溶体", "间隙固溶体", "Interstitial Solid Solution", "C in α-Fe、N in Fe、H in Pd", "母相晶格，较小溶质原子进入晶格间隙", "", "", "溶质原子半径远小于基体原子半径，常见 C、N、H、B 等小原子", "", "", "", "", "理解小溶质原子进入八面体或四面体间隙，会造成晶格畸变并影响强度。", "不要把间隙固溶体画成替代基体原子；它占据的是晶格空隙。", "一句话记忆：小原子，钻空隙。", interstitialSolidSolutionAtoms(), { a: 1, b: 1, c: 1 }, 0.72),
   cscl: crystal("cscl", "CsCl", "氯化铯型", "Cesium Chloride Structure", "CsCl、CsBr、CsI", "简单立方点阵 + 双离子基元", "1 Cs+ + 1 Cl-", "Cs+:8；Cl-:8", "r+ + r- = √3a/2", "", "a=b=c；α=β=γ=90°", "", "", "掌握简单立方阴离子框架与体心阳离子位置，重点区分它不是 BCC 金属结构。", "CsCl 看起来像体心立方，但角点和体心是不同离子，不能按 BCC 等价原子理解。", "一句话记忆：CsCl 中心对八角，八配位。", [...makeBoxCorners("Cl"), frac("Cs", 0.5, 0.5, 0.5)], { a: 1, b: 1, c: 1 }, 0.9),
   nacl: crystal("nacl", "NaCl", "氯化钠型", "Rock Salt Structure", "NaCl、KCl、MgO、CaO", "面心立方点阵 + 双离子基元", "4 Na+ + 4 Cl-", "Na+:6；Cl-:6", "r+ + r- = a/2", "", "a=b=c；α=β=γ=90°", "", "", "掌握两套互穿的 FCC 子晶格，阴、阳离子均为 6 配位，常用于判断八面体间隙占位。", "NaCl 是 6:6 配位，不是 CsCl 的 8:8 配位；观察时要看最近的异号离子。", "一句话记忆：NaCl 是 FCC 骨架填八面体，六配位。", [...makeBoxCorners("Cl"), ...faceCenters("Cl"), ...edgeCenters("Na"), frac("Na", 0.5, 0.5, 0.5)], { a: 1.28, b: 1.28, c: 1.28 }, 0.66),
@@ -100,7 +101,7 @@ window.CRYSTAL_LIBRARY = {
   zincblende: crystal("zincblende", "立方 ZnS", "立方 ZnS（闪锌矿）", "Zinc Blende (Sphalerite) Structure", "ZnS、ZnSe、GaAs、InP", "面心立方点阵 + ZnS 双离子基元", "4 Zn2+ + 4 S2-", "Zn2+:4；S2-:4", "r+ + r- = √3a/4", "", "a=b=c；α=β=γ=90°", "", "", "掌握 S2- 构成 FCC 骨架，Zn2+ 占据一半四面体间隙；每种离子都是四面体配位，堆垛为 ABCABC。", "闪锌矿只占一半四面体间隙；若全部占满则会变成类似 CaF2 的 1:2 结构。", "一句话记忆：硫成面心，锌占一半四面体，四配位。", zincblendeAtoms(), { a: 1.25, b: 1.25, c: 1.25 }, 0.56),
   wurtzite: crystal("wurtzite", "六方 ZnS", "六方 ZnS（纤锌矿）", "Wurtzite Structure", "ZnS、ZnO、CdS、GaN、AlN", "简单六方点阵 + 2 个 ZnS 基元", "原胞：2 Zn2+ + 2 S2-", "Zn2+:4；S2-:4", "理想结构：u=3/8，c/a=√(8/3)≈1.633", "", "a=b≠c；α=β=90°，γ=120°", "", "", "掌握 S2- 的六方密排 ABAB 堆垛，Zn2+ 占据一半四面体间隙；局部配位与闪锌矿相同。", "纤锌矿和闪锌矿都是 4:4 配位，主要差别是前者 ABAB、后者 ABCABC。", "一句话记忆：四配位不变，六方纤锌矿是 ABAB。", [], { type: "wurtzite-honeycomb", radius: 1, c: Math.sqrt(8 / 3), u: 3 / 8 }, 0.67),
   rutile: crystal("rutile", "金红石", "TiO2（金红石型）", "Rutile Structure", "TiO2、SnO2、GeO2、MnO2", "简单四方点阵 + 2 个 TiO2 基元", "2 Ti4+ + 4 O2-", "Ti4+:6；O2-:3", "TiO6 为轻微畸变八面体，键长由 a、c 和氧参数 u 决定", "", "a=b≠c；α=β=γ=90°；u≈0.305", "", "", "掌握 Ti4+ 位于畸变 O2- 八面体中心，TiO6 八面体沿 c 轴共棱连接；一个晶胞含 2 个 TiO2。", "金红石不是立方结构，也不要把 O2- 的配位数误记成 6；氧只连接 3 个 Ti4+。", "一句话记忆：四方金红石，钛六氧三，八面体沿 c 共棱。", rutileAtoms(), { a: 1.2, b: 1.2, c: 0.773, oxygenParameter: 0.305 }, 0.57),
-  spinel: crystal("spinel", "尖晶石", "MgAl2O4（尖晶石型）", "Normal Spinel Structure", "MgAl2O4、ZnAl2O4、CoAl2O4", "面心立方氧骨架 + Mg/Al 间隙基元", "8 Mg2+ + 16 Al3+ + 32 O2-", "Mg2+:4；Al3+:6；O2-:4", "Mg2+ 占 1/8 四面体间隙；Al3+ 占 1/2 八面体间隙", "", "a=b=c；α=β=γ=90°；氧参数 u≈0.262", "", "", "掌握 O2- 构成立方密排骨架，正常尖晶石中 Mg2+ 在四面体位、Al3+ 在八面体位，常规晶胞含 8 个 MgAl2O4。", "正常尖晶石与反尖晶石的阳离子占位不同；不能只看化学式判断四面体位上是哪种离子。", "一句话记忆：氧作面心骨架，镁进四面体，铝进八面体。", spinelAtoms(), { a: 1.4, b: 1.4, c: 1.4, oxygenParameter: 0.2625 }, 0.43),
+  spinel: crystal("spinel", "尖晶石", "MgAl2O4（尖晶石型）", "Normal Spinel Structure", "MgAl2O4、ZnAl2O4、CoAl2O4", "面心立方氧骨架 + Mg/Al 间隙基元", "8 Mg2+ + 16 Al3+ + 32 O2-", "Mg2+:4；Al3+:6；O2-:4", "Mg2+ 占 1/8 四面体间隙；Al3+ 占 1/2 八面体间隙", "", "a=b=c；α=β=γ=90°；氧参数 u=0.2625", "", "", "掌握 O2- 构成立方密排骨架，正常尖晶石中 Mg2+ 在四面体位、Al3+ 在八面体位，常规晶胞含 8 个 MgAl2O4。", "正常尖晶石与反尖晶石的阳离子占位不同；不能只看化学式判断四面体位上是哪种离子。", "一句话记忆：氧作面心骨架，镁进四面体，铝进八面体。", spinelAtoms(SPINEL_U), { a: 1.4, b: 1.4, c: 1.4, oxygenParameter: SPINEL_U }, 0.43),
   diamond: crystal("diamond", "金刚石", "金刚石结构", "Diamond Cubic", "C（金刚石）、Si、Ge、α-Sn", "面心立方点阵 + 双原子基元", "8", "4", "R=√3a/8（共价半径近似）", "约 0.34", "a=b=c；α=β=γ=90°", "", "", "掌握两个 FCC 子晶格沿体对角线错开 1/4，四面体配位和强共价键方向性。", "金刚石不是最密堆积，配位数只有 4，致密度明显小于 FCC/HCP。", "一句话记忆：两个 FCC 错四分之一，四面体共价网络。", [...makeBoxCorners("C"), ...faceCenters("C"), frac("C", 0.25, 0.25, 0.25), frac("C", 0.25, 0.75, 0.75), frac("C", 0.75, 0.25, 0.75), frac("C", 0.75, 0.75, 0.25)], { a: 1.2, b: 1.2, c: 1.2 }, 0.54)
 };
 
@@ -113,12 +114,12 @@ const INTERSTITIAL_DERIVATIONS = {
       "中心距 d=√6L/4=√3a/4",
       "",
       [
-        step("先求金属原子半径", "面面对角线相切：4R=√2a ⇒ R=√2a/4"),
+        step("先求金属原子半径", "沿面对角线相切：4R=√2a ⇒ R=√2a/4"),
         step("写出四面体中心距", "L=2R=a/√2；d=√6L/4=√3a/4"),
         step("求最大间隙半径", "R+r=d ⇒ r=(√3−√2)a/4"),
         step("化成半径比", "r/R=(√3−√2)/√2=√(3/2)−1≈0.225")
       ],
-      "硬球模型；四个金属原子彼此相切，间隙中心到四个顶点等距。"
+      "截面通过一条棱及其对棱中点 M，M 不是原子。两条对棱中点相距 L/√2，故 d=√[(L/2)²+(L/(2√2))²]=√6L/4。"
     ),
     octa: derivation(
       "regular-octa",
@@ -127,7 +128,7 @@ const INTERSTITIAL_DERIVATIONS = {
       "中心距 d=L/√2=a/2",
       "",
       [
-        step("先求金属原子半径", "面面对角线相切：4R=√2a ⇒ R=√2a/4"),
+        step("先求金属原子半径", "沿面对角线相切：4R=√2a ⇒ R=√2a/4"),
         step("写出八面体中心距", "L=2R=a/√2；d=L/√2=a/2"),
         step("求最大间隙半径", "R+r=d ⇒ r=(2−√2)a/4"),
         step("化成半径比", "r/R=(2−√2)/√2=√2−1≈0.414")
@@ -138,17 +139,17 @@ const INTERSTITIAL_DERIVATIONS = {
   bcc: {
     tetra: derivation(
       "distorted-tetra",
-      "畸变四面体投影",
-      "四条接触棱 2R=√3a/2",
+      "畸变四面体中心截面",
+      "截面底边 L=a",
       "中心距 d=√5a/4",
-      "两条相对长棱=a",
+      "另四条接触棱长 2R=√3a/2",
       [
         step("先求金属原子半径", "体对角线相切：4R=√3a ⇒ R=√3a/4"),
         step("求间隙中心到近邻距离", "d=√[(a/2)²+(a/4)²]=√5a/4"),
         step("求最大间隙半径", "R+r=d ⇒ r=(√5−√3)a/4"),
         step("化成半径比", "r/R=(√5−√3)/√3=√(5/3)−1≈0.291")
       ],
-      "BCC 四面体是畸变四面体；四个近邻到间隙中心等距，但六条棱并不全相等。"
+      "截面包含一条长棱和对面长棱的中点 M（不是原子）。两条长棱的中点相距 a/2，间隙中心位于这段距离的中点。"
     ),
     octa: derivation(
       "distorted-octa",
@@ -178,7 +179,7 @@ const INTERSTITIAL_DERIVATIONS = {
         step("求最大间隙半径", "R+r=d ⇒ r=(√6−2)a/4"),
         step("化成半径比", "r/R=(√6−2)/2=√(3/2)−1≈0.225")
       ],
-      "按理想 HCP 轴比计算；其局部密排四面体与 FCC 的四面体间隙等价。"
+      "截面通过一条棱及其对棱中点 M，M 不是原子。取理想轴比时，间隙中心距截面底边 a/(2√2)，到顶点的距离为 √6a/4。"
     ),
     octa: derivation(
       "regular-octa",
@@ -232,10 +233,6 @@ function frac(elem, x, y, z) {
   return { elem, x, y, z };
 }
 
-function cart(elem, x, y, z) {
-  return { elem, coord: "cart", x, y, z };
-}
-
 function makeBoxCorners(elem) {
   return [frac(elem, 0, 0, 0), frac(elem, 1, 0, 0), frac(elem, 0, 1, 0), frac(elem, 1, 1, 0), frac(elem, 0, 0, 1), frac(elem, 1, 0, 1), frac(elem, 0, 1, 1), frac(elem, 1, 1, 1)];
 }
@@ -275,32 +272,10 @@ function bccOctaSites(elem) {
   ];
 }
 
-function hexPrismAtoms(elem, includeCenters) {
-  const atoms = [];
-  [0, 1].forEach((z) => {
-    for (let i = 0; i < 6; i += 1) {
-      const angle = Math.PI / 6 + i * Math.PI / 3;
-      atoms.push(cart(elem, Math.cos(angle), Math.sin(angle), z - 0.5));
-    }
-    if (includeCenters) atoms.push(cart(elem, 0, 0, z - 0.5));
-  });
-  return atoms;
-}
-
-function hcpAtoms() {
-  const atoms = hexPrismAtoms("M", true);
-  for (let i = 0; i < 3; i += 1) {
-    const angle = Math.PI / 2 + i * (2 * Math.PI / 3);
-    atoms.push(cart("M", 0.58 * Math.cos(angle), 0.58 * Math.sin(angle), 0));
-  }
-  return atoms;
-}
-
-function substitutionalSolidSolutionAtoms() {
-  const atoms = [...makeBoxCorners("M"), ...faceCenters("M")];
-  atoms[8] = frac("S", 0.5, 0.5, 0);
-  atoms[12] = frac("S", 0, 0.5, 0.5);
-  return atoms;
+// One reproducible alloy sample, periodic over 2a. Keys are in half-cell units.
+const SOLUTE_SITES = new Set(["1,1,0", "0,1,1", "3,2,1", "2,3,3", "3,1,2", "1,2,3"]);
+function substitutionalElement(x, y, z) {
+  return SOLUTE_SITES.has([x, y, z].map(v => Math.round(2 * v) % 4).join(",")) ? "S" : "M";
 }
 
 function interstitialSolidSolutionAtoms() {
@@ -338,16 +313,15 @@ function rutileAtoms() {
   ];
 }
 
-function spinelAtoms() {
-  const u = 0.2625;
-  // Expand the 14-ion FCC primitive basis into the 56-ion conventional cubic cell.
+function spinelAtoms(u) {
+  // Fd-3m origin choice 2: Mg 8a, Al 16d and O 32e all use the same origin.
   const base = [
-    frac("Mg", 3 / 8, 3 / 8, 3 / 8),
-    frac("Mg", 5 / 8, 5 / 8, 5 / 8),
-    frac("Al", 0, 0, 0),
-    frac("Al", 1 / 4, 1 / 4, 0),
-    frac("Al", 1 / 4, 0, 1 / 4),
-    frac("Al", 0, 1 / 4, 1 / 4),
+    frac("Mg", 1 / 8, 1 / 8, 1 / 8),
+    frac("Mg", 7 / 8, 7 / 8, 7 / 8),
+    frac("Al", 0.5, 0.5, 0.5),
+    frac("Al", 0.75, 0.75, 0.5),
+    frac("Al", 0.75, 0.5, 0.75),
+    frac("Al", 0.5, 0.75, 0.75),
     frac("O", u, u, u),
     frac("O", 1 / 4 - u, 1 / 4 - u, u),
     frac("O", 1 / 4 - u, u, 1 / 4 - u),
@@ -403,10 +377,13 @@ function wrapFraction(value) {
  */
 function formatScientificText(value) {
   let text = escapeHtml(String(value ?? ""));
-  text = text.replace(/\br([+-])/g, "r<sup>$1</sup>");
-  text = text.replace(/\b([A-Z][a-z]?)(\d*)([+-])/g, (_, element, magnitude, sign) => (
-    `${element}<sup>${magnitude}${sign}</sup>`
-  ));
+  text = text.replace(/\br([+-])(?![A-Za-z0-9])/g, "r<sup>$1</sup>");
+  // A charge terminates a species; signs inside R+r, B-O or Cu-Ni are not charges.
+  text = text.replace(/\b((?:[A-Z][a-z]?\d*)+)([+-])(?![A-Za-z0-9])/g, (match, species, sign) => {
+    if (species === "R" || species === "L") return match;
+    const monatomic = /^([A-Z][a-z]?)(\d*)$/.exec(species);
+    return monatomic ? `${monatomic[1]}<sup>${monatomic[2]}${sign}</sup>` : `${species}<sup>${sign}</sup>`;
+  });
   text = text.replace(/([A-Z][a-z]?|\))(\d+)/g, "$1<sub>$2</sub>");
   return text;
 }

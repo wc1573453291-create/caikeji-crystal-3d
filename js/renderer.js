@@ -130,25 +130,22 @@
     }
 
     init() {
-      if (!window.$3Dmol) {
-        this.setStatus("3Dmol.js 未载入，请检查网络或 CDN。");
-        return false;
-      }
-
       try {
         this.viewer = window.$3Dmol.createViewer(this.container, {
           backgroundColor: "#132a2e",
           antialias: !USE_IPAD_WEBGL_COMPATIBILITY
         });
+        if (!USE_IPAD_WEBGL_COMPATIBILITY) {
+          this.viewer.setViewStyle({ style: "outline", color: "#0b1719", width: 0.035 });
+        }
       } catch (error) {
-        console.error("3D viewer initialization failed", error);
-        this.setStatus("3D 图形初始化失败，请刷新页面后重试。");
+        console.warn("3D unavailable; using the projected crystal geometry.", error);
+        this.viewer = null;
+        this.projection = new window.CrystalProjection(this.container);
+        this.container.dataset.renderMode = "projection";
+        this.container.setAttribute("role", "group");
+        this.container.setAttribute("aria-label", "晶体结构二维投影");
         return false;
-      }
-
-      // iPad Safari/内置浏览器共用 WebKit。关闭轮廓后处理可减少空白画布和上下文丢失。
-      if (!USE_IPAD_WEBGL_COMPATIBILITY) {
-        this.viewer.setViewStyle({ style: "outline", color: "#0b1719", width: 0.035 });
       }
       this.container.dataset.renderMode = USE_IPAD_WEBGL_COMPATIBILITY ? "ipad-compatibility" : "standard";
       this.bindWebGLRecovery();
@@ -161,14 +158,17 @@
       this.interstitialSelectionHandler = handler;
     }
 
-    render(crystal, nextOptions = {}) {
-      if (!this.viewer) return;
+    get drawing() {
+      return this.viewer || this.projection;
+    }
+
+    render(crystal, nextOptions = {}, refit = true) {
+      if (!this.drawing) return;
 
       this.currentCrystal = crystal;
       this.options = { ...this.options, ...nextOptions };
-      this.viewer.clear();
+      this.drawing.clear();
       const effectiveSupercell = crystal.kind === "concept" ? 1 : this.options.supercell;
-      const isMetalCrystal = ["fcc", "bcc", "hcp"].includes(crystal.id);
       this.currentAtoms = this.buildAtoms(crystal, effectiveSupercell);
 
       this.addAtoms();
@@ -188,13 +188,8 @@
       }
 
       this.updateLegend();
-      this.viewer.zoomTo();
-      if (isMetalCrystal) {
-        this.viewer.zoom(metalCrystalZoom(crystal, effectiveSupercell, this.container, this.options.selectedInterstitialKey));
-      } else {
-        this.viewer.zoom(teachingStructureZoom(crystal, effectiveSupercell, this.container));
-      }
-      this.viewer.render();
+      if (this.viewer && refit) this.fitView();
+      this.drawing.render();
 
       const cellText = crystal.lattice?.type === "hex-prism"
         ? (this.options.supercell === 1 ? "六棱柱示意 · 含 3 个原胞" : "2×2×2 六棱柱 · 含 24 个原胞")
@@ -205,7 +200,8 @@
         : (crystal.interstitialSites && this.options.showOctaSites ? "八面体间隙" : "");
       const selectedText = siteName && hasSelectedSite ? " · 已选中" : "";
       const actionText = siteName ? (hasSelectedSite ? "再次点按恢复" : "点按小球查看") : "";
-      this.setStatus(`${crystal.chineseName} · ${cellText}${siteName ? ` · ${siteName}` : ""}${selectedText}`, actionText);
+      const projectionNote = this.projection ? "二维投影（3D 不可用） · " : "";
+      this.setStatus(`${projectionNote}${crystal.chineseName} · ${cellText}${siteName ? ` · ${siteName}` : ""}${selectedText}`, actionText);
     }
 
     updateOptions(nextOptions) {
@@ -216,28 +212,30 @@
     resize() {
       if (!this.viewer) return;
       this.viewer.resize();
-      if (this.currentCrystal?.lattice?.type === "hex-prism") {
-        this.viewer.zoomTo();
-        this.viewer.zoom(teachingStructureZoom(this.currentCrystal, this.options.supercell, this.container));
-      } else if (this.currentCrystal?.id === "hcp" || (this.currentCrystal?.id === "bcc" && this.options.selectedInterstitialKey)) {
-        this.viewer.zoomTo();
-        this.viewer.zoom(metalCrystalZoom(this.currentCrystal, this.options.supercell, this.container, this.options.selectedInterstitialKey));
+      if (this.currentCrystal && (this.fitWidth !== this.container.clientWidth || this.fitHeight !== this.container.clientHeight
+        || this.fitSupercell !== this.options.supercell)) {
+        this.fitView();
       }
       this.viewer.render();
     }
 
-    resetView() {
-      if (!this.viewer) return;
+    fitView() {
+      this.fitWidth = this.container.clientWidth;
+      this.fitHeight = this.container.clientHeight;
+      this.fitSupercell = this.options.supercell;
+      const widthFactor = Math.min(1, (this.fitWidth || 1) / (this.fitHeight || 1));
+      const factor = this.currentCrystal.interstitialSites
+        ? metalCrystalZoom(this.currentCrystal, this.options)
+        : teachingStructureZoom(this.currentCrystal, this.options.supercell);
       this.viewer.zoomTo();
-      if (["fcc", "bcc", "hcp"].includes(this.currentCrystal?.id)) {
-        this.viewer.zoom(metalCrystalZoom(this.currentCrystal, this.options.supercell, this.container, this.options.selectedInterstitialKey));
-      } else {
-        this.viewer.zoom(teachingStructureZoom(this.currentCrystal, this.options.supercell, this.container));
-      }
+      this.viewer.zoom(factor * widthFactor);
+    }
+
+    resetView() {
+      if (!this.viewer || !this.currentCrystal) return;
+      this.fitView();
+      this.viewer.setView([...this.viewer.getView().slice(0, 4), 0, 0, 0, 1]);
       if (this.currentCrystal?.lattice?.type === "hex-prism") {
-        // Show the basal hexagon and the c-axis together; reset without accumulating rotations.
-        const view = this.viewer.getView();
-        this.viewer.setView([...view.slice(0, 4), 0, 0, 0, 1]);
         this.viewer.rotate(-65, { x: 1, y: 0, z: 0 });
         this.viewer.rotate(-15, { x: 0, y: 1, z: 0 });
         this.viewer.render();
@@ -275,12 +273,13 @@
                 ? offsetCartesian(atom, crystal.lattice, i, j, k)
                 : transform(atom.x + i, atom.y + j, atom.z + k);
 
-              const key = `${atom.elem}:${cart.x.toFixed(4)},${cart.y.toFixed(4)},${cart.z.toFixed(4)}`;
+              const key = pointKey(cart);
               if (seen.has(key)) return;
               seen.add(key);
 
               atoms.push({
                 ...atom,
+                elem: crystal.elementAt ? crystal.elementAt(atom.x + i, atom.y + j, atom.z + k) : atom.elem,
                 cell: [i, j, k],
                 x: cart.x,
                 y: cart.y,
@@ -294,14 +293,18 @@
     }
 
     addAtoms() {
+      const exposingSites = this.currentCrystal?.interstitialSites && this.options.modelStyle === "spacefill"
+        && (this.options.showTetraSites || this.options.showOctaSites);
       this.currentAtoms.forEach((atom) => {
         const base = RADII[atom.elem] || 0.13;
-        const radius = this.options.modelStyle === "spacefill" ? base * 1.58 : base;
-        this.viewer.addSphere({
+        const radius = this.options.modelStyle === "spacefill"
+          ? (atom.elem === "M" && this.currentCrystal.interstitialSites ? contactRadius(this.currentCrystal) : base * 1.58)
+          : base;
+        this.drawing.addSphere({
           center: { x: atom.x, y: atom.y, z: atom.z },
           radius,
           color: COLORS[atom.elem] || COLORS.P,
-          opacity: 1
+          opacity: exposingSites && atom.elem === "M" ? 0.38 : 1
         });
       });
     }
@@ -316,11 +319,10 @@
       const detail = crystal.interstitialDetails?.[siteType];
       const color = COLORS[siteType === "tetra" ? "TET" : "OCT"];
       const cageColor = INTERSTITIAL_CAGE_COLORS[siteType];
-      const metalRadius = RADII.M * (this.options.modelStyle === "spacefill" ? 1.58 : 1);
-      const radius = Math.max(
-        metalRadius * (detail?.ratioValue || 0.2),
-        this.options.modelStyle === "spacefill" ? 0.058 : 0.045
-      );
+      const spacefill = this.options.modelStyle === "spacefill";
+      const metalRadius = spacefill ? contactRadius(crystal) : RADII.M;
+      const gapRadius = metalRadius * detail.ratioValue;
+      const radius = spacefill ? gapRadius : Math.max(gapRadius, 0.045);
       const selectedSite = candidates.find((site) => pointKey(site) === this.options.selectedInterstitialKey);
 
       if (this.options.selectedInterstitialKey && !selectedSite) {
@@ -329,9 +331,9 @@
 
       candidates.forEach((site) => {
         const isSelected = selectedSite && samePoint(site, selectedSite);
-        this.viewer.addSphere({
+        this.drawing.addSphere({
           center: pointFrom(site),
-          radius: isSelected ? radius * 1.12 : radius,
+          radius: isSelected && !spacefill ? radius * 1.12 : radius,
           color,
           opacity: isSelected ? 1 : 0.9,
           clickable: true,
@@ -341,20 +343,20 @@
 
       if (!selectedSite) return;
 
-      const neighbors = representativeNeighborAtoms(crystal, siteType, selectedSite, this.currentAtoms);
+      const neighbors = representativeNeighborAtoms(crystal, siteType, selectedSite);
 
       neighbors.forEach((atom) => {
         const isExistingAtom = this.currentAtoms.some((current) => current.elem === "M" && samePoint(current, atom));
         if (!isExistingAtom) {
-          this.viewer.addSphere({ center: pointFrom(atom), radius: metalRadius, color: COLORS.M, opacity: 1 });
+          this.drawing.addSphere({ center: pointFrom(atom), radius: metalRadius, color: COLORS.M, opacity: spacefill ? 0.38 : 1 });
         }
-        drawGuide(this.viewer, pointFrom(selectedSite), pointFrom(atom), cageColor, 0.012);
+        drawGuide(this.drawing, pointFrom(selectedSite), pointFrom(atom), cageColor, 0.012);
       });
-      drawCageEdges(this.viewer, neighbors, cageColor, 0.014, crystal.id === "bcc" ? selectedSite : null);
+      drawCageEdges(this.drawing, neighbors, cageColor, 0.014, crystal.id === "bcc" ? selectedSite : null);
 
-      this.viewer.addSphere({ center: pointFrom(selectedSite), radius: radius * 1.62, color, opacity: 0.2 });
+      if (!spacefill) this.drawing.addSphere({ center: pointFrom(selectedSite), radius: radius * 1.62, color, opacity: 0.2 });
       if (this.options.showLabels) {
-        this.viewer.addLabel("间隙原子 r", {
+        this.drawing.addLabel("间隙原子 r", {
           position: { x: selectedSite.x + 0.16, y: selectedSite.y + 0.14, z: selectedSite.z + 0.14 },
           fontColor: "#ffffff",
           backgroundColor: siteType === "tetra" ? "rgba(0,113,143,0.94)" : "rgba(176,27,70,0.94)",
@@ -365,18 +367,14 @@
     }
 
     selectInterstitialSite(siteType, site) {
-      if (!this.viewer || !this.currentCrystal) return;
-      const view = this.viewer.getView();
+      if (!this.currentCrystal) return;
       const key = pointKey(site);
       const nextKey = this.options.selectedInterstitialKey === key ? "" : key;
       this.options.selectedInterstitialKey = nextKey;
-      this.render(this.currentCrystal);
-      // Keep orientation but refit when periodic neighbors enter or leave the scene.
-      const nextView = ["bcc", "hcp"].includes(this.currentCrystal.id)
-        ? [...this.viewer.getView().slice(0, 4), ...view.slice(4)]
-        : view;
-      this.viewer.setView(nextView);
-      this.viewer.render();
+      // Keep interior FCC markers under the pointer; only a boundary cage needs more room.
+      const interior = this.currentCrystal.id === "fcc" && representativeNeighborAtoms(this.currentCrystal, siteType, site)
+        .every(p => this.currentAtoms.some(atom => samePoint(atom, p)));
+      this.render(this.currentCrystal, {}, !interior);
       if (this.interstitialSelectionHandler) {
         this.interstitialSelectionHandler({ crystal: this.currentCrystal, siteType, key: nextKey, site });
       }
@@ -386,7 +384,7 @@
       this.currentAtoms.forEach((a, firstIndex) => {
         this.currentAtoms.slice(firstIndex + 1).forEach((b) => {
           if (!shouldBond(crystal, a, b)) return;
-          this.viewer.addCylinder({
+          this.drawing.addCylinder({
             start: { x: a.x, y: a.y, z: a.z },
             end: { x: b.x, y: b.y, z: b.z },
             radius: 0.025,
@@ -400,26 +398,26 @@
 
     addUnitCells(crystal, supercell) {
       if (crystal.lattice?.type === "hex-prism") {
-        drawHcpHoneycombSupercell(this.viewer, { ...crystal.lattice, radius: crystal.lattice.a }, supercell);
+        drawHcpHoneycombSupercell(this.drawing, { ...crystal.lattice, radius: crystal.lattice.a }, supercell);
         return;
       }
       if (crystal.lattice?.type === "hex-primitive") {
-        drawHexPrimitiveSupercell(this.viewer, crystal.lattice, supercell);
+        drawGridSupercell(this.drawing, (i, j, k) => hexPrimitivePoint(crystal.lattice, i, j, k), supercell);
         return;
       }
       if (["hcp-honeycomb", "wurtzite-honeycomb"].includes(crystal.lattice?.type)) {
-        drawHcpHoneycombSupercell(this.viewer, crystal.lattice, supercell);
+        drawHcpHoneycombSupercell(this.drawing, crystal.lattice, supercell);
         return;
       }
 
+      if (crystal.lattice?.type !== "hex") {
+        drawGridSupercell(this.drawing, getLatticeTransform(crystal.lattice), supercell);
+        return;
+      }
       for (let i = 0; i < supercell; i += 1) {
         for (let j = 0; j < supercell; j += 1) {
           for (let k = 0; k < supercell; k += 1) {
-            if (crystal.lattice?.type === "hex") {
-              drawHexCell(this.viewer, crystal.lattice, i, j, k);
-            } else {
-              drawBoxCell(this.viewer, getLatticeTransform(crystal.lattice), i, j, k);
-            }
+            drawHexCell(this.drawing, crystal.lattice, i, j, k);
           }
         }
       }
@@ -433,17 +431,17 @@
         const aAxis = { x: -a / 2, y: -Math.sqrt(3) * a / 2, z: 0 };
         const bAxis = { x: a, y: 0, z: 0 };
         const cAxis = { x: 0, y: 0, z: c };
-        drawGuide(this.viewer, origin, aAxis, "#54c6b8", 0.018);
-        drawGuide(this.viewer, origin, bAxis, "#7aa4ff", 0.018);
-        drawGuide(this.viewer, origin, cAxis, "#efc66b", 0.018);
+        drawGuide(this.drawing, origin, aAxis, "#54c6b8", 0.018);
+        drawGuide(this.drawing, origin, bAxis, "#7aa4ff", 0.018);
+        drawGuide(this.drawing, origin, cAxis, "#efc66b", 0.018);
         [
           { text: "a", position: add(scale(aAxis, 0.5), { x: -0.12 * a, y: 0.08 * a, z: 0 }) },
           { text: "b", position: add(scale(bAxis, 0.55), { x: 0, y: 0.2 * a, z: 0 }) },
           { text: "c", position: add(scale(cAxis, 0.55), { x: -0.12 * a, y: 0, z: 0 }) }
         ].forEach(({ text, position }) => {
-          this.viewer.addLabel(text, { position, fontColor: "#ffffff", backgroundColor: EDGE_LABEL_BG, fontSize: 12, inFront: true });
+          this.drawing.addLabel(text, { position, fontColor: "#ffffff", backgroundColor: EDGE_LABEL_BG, fontSize: 12, inFront: true });
         });
-        drawAngleArcBetween(this.viewer, origin, aAxis, bAxis, 0.36 * a, "γ", "#f3a546");
+        drawAngleArcBetween(this.drawing, origin, aAxis, bAxis, 0.36 * a, "γ", "#f3a546");
         return;
       }
       if (crystal.lattice?.type === "hex-primitive") {
@@ -451,24 +449,24 @@
         const aAxis = subtract(hexPrimitivePoint(crystal.lattice, 1, 0, 0), origin);
         const bAxis = subtract(hexPrimitivePoint(crystal.lattice, 0, 1, 0), origin);
         const cAxis = subtract(hexPrimitivePoint(crystal.lattice, 0, 0, 1), origin);
-        drawGuide(this.viewer, origin, add(origin, aAxis), "#54c6b8");
-        drawGuide(this.viewer, origin, add(origin, bAxis), "#7aa4ff");
-        drawGuide(this.viewer, origin, add(origin, cAxis), "#efc66b");
-        this.viewer.addLabel("a=b", {
+        drawGuide(this.drawing, origin, add(origin, aAxis), "#54c6b8");
+        drawGuide(this.drawing, origin, add(origin, bAxis), "#7aa4ff");
+        drawGuide(this.drawing, origin, add(origin, cAxis), "#efc66b");
+        this.drawing.addLabel("a=b", {
           position: add(origin, scale(add(normalize(aAxis), normalize(bAxis)), 0.38)),
           fontColor: "#ffffff",
           backgroundColor: EDGE_LABEL_BG,
           fontSize: 12,
           inFront: true
         });
-        this.viewer.addLabel("c", {
+        this.drawing.addLabel("c", {
           position: add(origin, scale(cAxis, 0.5)),
           fontColor: "#ffffff",
           backgroundColor: EDGE_LABEL_BG,
           fontSize: 12,
           inFront: true
         });
-        drawAngleArcBetween(this.viewer, origin, aAxis, bAxis, 0.32, "γ", "#f3a546");
+        drawAngleArcBetween(this.drawing, origin, aAxis, bAxis, 0.32, "γ", "#f3a546");
         return;
       }
 
@@ -476,17 +474,17 @@
         const origin = { x: 0, y: 0, z: -0.72 };
         const aAxis = { x: 0.86, y: 0.5, z: 0 };
         const bAxis = { x: -0.86, y: 0.5, z: 0 };
-        drawGuide(this.viewer, origin, add(origin, aAxis), "#54c6b8");
-        drawGuide(this.viewer, origin, add(origin, bAxis), "#7aa4ff");
-        drawGuide(this.viewer, origin, { x: 0, y: 0, z: 0.72 }, "#efc66b");
-        this.viewer.addLabel("a=b", {
+        drawGuide(this.drawing, origin, add(origin, aAxis), "#54c6b8");
+        drawGuide(this.drawing, origin, add(origin, bAxis), "#7aa4ff");
+        drawGuide(this.drawing, origin, { x: 0, y: 0, z: 0.72 }, "#efc66b");
+        this.drawing.addLabel("a=b", {
           position: { x: 0.55, y: 0.12, z: -0.95 },
           fontColor: "#ffffff",
           backgroundColor: EDGE_LABEL_BG,
           fontSize: 12,
           inFront: true
         });
-        this.viewer.addLabel("c", {
+        this.drawing.addLabel("c", {
           position: { x: 0.1, y: 0.08, z: 0 },
           fontColor: "#ffffff",
           backgroundColor: EDGE_LABEL_BG,
@@ -494,7 +492,7 @@
           inFront: true
         });
         if (crystal.kind === "bravais") {
-          drawAngleArcBetween(this.viewer, origin, aAxis, bAxis, 0.32, "γ", "#f3a546");
+          drawAngleArcBetween(this.drawing, origin, aAxis, bAxis, 0.32, "γ", "#f3a546");
         }
         return;
       }
@@ -504,9 +502,9 @@
       const a = transform(1, 0, 0);
       const b = transform(0, 1, 0);
       const c = transform(0, 0, 1);
-      drawGuide(this.viewer, origin, a, "#54c6b8");
-      drawGuide(this.viewer, origin, b, "#7aa4ff");
-      drawGuide(this.viewer, origin, c, "#efc66b");
+      drawGuide(this.drawing, origin, a, "#54c6b8");
+      drawGuide(this.drawing, origin, b, "#7aa4ff");
+      drawGuide(this.drawing, origin, c, "#efc66b");
       const labels = [
         { text: "a", position: midpoint({ x: 0, y: 0, z: 0 }, a) },
         { text: "b", position: midpoint({ x: 0, y: 0, z: 0 }, b) },
@@ -514,7 +512,7 @@
       ];
 
       labels.forEach((item) => {
-        this.viewer.addLabel(item.text, {
+        this.drawing.addLabel(item.text, {
           position: item.position,
           fontColor: "#ffffff",
           backgroundColor: EDGE_LABEL_BG,
@@ -524,9 +522,9 @@
       });
 
       if (crystal.kind === "bravais") {
-        drawAngleArcBetween(this.viewer, origin, subtract(b, origin), subtract(c, origin), 0.22, "α", "#62b36f");
-        drawAngleArcBetween(this.viewer, origin, subtract(a, origin), subtract(c, origin), 0.3, "β", "#7865d6");
-        drawAngleArcBetween(this.viewer, origin, subtract(a, origin), subtract(b, origin), 0.38, "γ", "#f3a546");
+        drawAngleArcBetween(this.drawing, origin, subtract(b, origin), subtract(c, origin), 0.22, "α", "#62b36f");
+        drawAngleArcBetween(this.drawing, origin, subtract(a, origin), subtract(c, origin), 0.3, "β", "#7865d6");
+        drawAngleArcBetween(this.drawing, origin, subtract(a, origin), subtract(b, origin), 0.38, "γ", "#f3a546");
       }
     }
 
@@ -564,7 +562,7 @@
           const center = getTouchCenter(event.touches);
           const dx = center.x - lastThreeFingerCenter.x;
           const dy = center.y - lastThreeFingerCenter.y;
-          this.viewer.translate(dx * 0.32, -dy * 0.32);
+          this.viewer.translateScene(dx * 0.32, -dy * 0.32);
           this.viewer.render();
           lastThreeFingerCenter = center;
           event.preventDefault();
@@ -607,22 +605,33 @@
       this.viewer = null;
     }
 
-    init() {
-      if (!this.container || !window.$3Dmol) return false;
-      this.viewer = window.$3Dmol.createViewer(this.container, {
-        backgroundColor: "#f5f9f8",
-        antialias: !USE_IPAD_WEBGL_COMPATIBILITY
-      });
-      if (!USE_IPAD_WEBGL_COMPATIBILITY) {
-        this.viewer.setViewStyle({ style: "outline", color: "#213b38", width: 0.035 });
+    init(useWebGL) {
+      if (useWebGL) {
+        try {
+          this.viewer = window.$3Dmol.createViewer(this.container, {
+            backgroundColor: "#f5f9f8", antialias: !USE_IPAD_WEBGL_COMPATIBILITY
+          });
+          if (!USE_IPAD_WEBGL_COMPATIBILITY) {
+            this.viewer.setViewStyle({ style: "outline", color: "#213b38", width: 0.035 });
+          }
+          this.viewer.rotate(16, { x: 1, y: 0, z: 0 });
+          this.viewer.rotate(-24, { x: 0, y: 1, z: 0 });
+          return true;
+        } catch (error) {
+          console.warn("Local 3D view unavailable.", error);
+          this.viewer = null;
+        }
       }
-      return true;
+      this.projection = new window.CrystalProjection(this.container);
+      this.container.setAttribute("aria-label", "间隙局部二维投影");
+      return false;
     }
 
     clear() {
-      if (!this.viewer) return;
-      this.viewer.clear();
-      this.viewer.render();
+      const drawing = this.viewer || this.projection;
+      if (!drawing) return;
+      drawing.clear();
+      drawing.render();
     }
 
     resize() {
@@ -632,32 +641,33 @@
     }
 
     render(crystal, siteType, selectedSite = null) {
-      if (!this.viewer) return;
-      const cluster = buildInterstitialCluster(crystal.id, siteType, selectedSite, crystal.lattice);
+      const drawing = this.viewer || this.projection;
+      if (!drawing) return;
+      const cluster = buildInterstitialCluster(crystal, siteType, selectedSite);
       const detail = crystal.interstitialDetails?.[siteType];
       if (!cluster || !detail) return;
 
-      this.viewer.clear();
+      drawing.clear();
       const cageColor = INTERSTITIAL_CAGE_COLORS[siteType];
-      drawCageEdges(this.viewer, cluster.metals, cageColor, 0.012, crystal.id === "bcc" ? cluster.center : null);
+      drawCageEdges(drawing, cluster.metals, cageColor, 0.012, crystal.id === "bcc" ? cluster.center : null);
 
       cluster.metals.forEach((atom) => {
-        this.viewer.addSphere({
+        drawing.addSphere({
           center: pointFrom(atom),
           radius: cluster.metalRadius,
           color: COLORS.M,
           opacity: 0.62
         });
-        drawGuide(this.viewer, cluster.center, pointFrom(atom), cageColor, 0.009);
+        drawGuide(drawing, cluster.center, pointFrom(atom), cageColor, 0.009);
       });
 
-      this.viewer.addSphere({
+      drawing.addSphere({
         center: cluster.center,
         radius: cluster.gapRadius,
         color: COLORS[cluster.elem],
         opacity: 1
       });
-      this.viewer.addSphere({
+      drawing.addSphere({
         center: cluster.center,
         radius: cluster.gapRadius * 1.18,
         color: COLORS[cluster.elem],
@@ -665,20 +675,20 @@
       });
 
       const nearestMetal = [...cluster.metals].sort((a, b) => distance(cluster.center, a) - distance(cluster.center, b))[0];
-      drawGuide(this.viewer, cluster.center, pointFrom(nearestMetal), "#244f49", 0.015);
-      this.viewer.addLabel("d=R+r", {
+      drawGuide(drawing, cluster.center, pointFrom(nearestMetal), "#244f49", 0.015);
+      drawing.addLabel("d=R+r", {
         position: add(midpoint(cluster.center, nearestMetal), { x: 0, y: -cluster.metalRadius * 0.48, z: cluster.metalRadius * 0.42 }),
         fontColor: "#ffffff",
         backgroundColor: "rgba(36,79,73,0.9)",
         fontSize: 10,
         inFront: true
       });
-      this.viewer.resize();
-      this.viewer.zoomTo();
-      this.viewer.rotate(16, { x: 1, y: 0, z: 0 });
-      this.viewer.rotate(-24, { x: 0, y: 1, z: 0 });
-      this.viewer.zoom(2.15);
-      this.viewer.render();
+      if (this.viewer) {
+        this.viewer.resize();
+        this.viewer.zoomTo();
+        this.viewer.zoom(2.15);
+      }
+      drawing.render();
     }
   }
 
@@ -772,70 +782,47 @@
     }
 
     drawTetrahedron(width, height, palette, derivation, distorted) {
-      const points = distorted
-        ? [this.p(width, height, 0.50, 0.18), this.p(width, height, 0.16, 0.70), this.p(width, height, 0.84, 0.70), this.p(width, height, 0.50, 0.48)]
-        : [this.p(width, height, 0.50, 0.17), this.p(width, height, 0.20, 0.71), this.p(width, height, 0.80, 0.71), this.p(width, height, 0.62, 0.47)];
-      const center = this.average(points);
-      const edges = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
-
-      edges.forEach(([from, to], index) => {
-        const hidden = index === 4 && !distorted;
-        this.drawLine(points[from], points[to], palette.cage, hidden ? 1.5 : 2.2, hidden ? [5, 5] : []);
-      });
-
-      if (distorted) {
-        this.drawCenterDistance(center, points[0], derivation.distanceLabel, palette, width, -1, false, this.p(width, height, 0.56, 0.36));
-        this.drawDimension(points[1], points[2], derivation.secondaryLabel, { x: 0, y: height * 0.13 }, palette.dimension, width);
-        this.drawShortLabel(this.p(width, height, 0.25, 0.31), derivation.edgeLabel, palette.cage, width);
-      } else {
-        this.drawCenterDistance(center, points[0], derivation.distanceLabel, palette, width, -1);
-        this.drawDimension(points[1], points[2], derivation.edgeLabel, { x: 0, y: height * 0.13 }, palette.dimension, width);
-        if (derivation.secondaryLabel) {
-          this.drawShortLabel({ x: width * 0.79, y: height * 0.31 }, derivation.secondaryLabel, palette.guide, width);
-        }
-      }
-
-      points.forEach((point) => this.drawAtom(point, Math.max(9, width * 0.034), palette.metal, palette.metalDark));
-      this.drawAtom(center, Math.max(5, width * 0.019), palette.gap, palette.gap);
-      this.drawShortLabel(center, "r", palette.gap, width, { x: width * 0.045, y: height * 0.01 });
+      // Slice through one edge and the midpoint M of the opposite edge.
+      const heightPerEdge = distorted ? 0.5 : 1 / Math.sqrt(2);
+      const baseY = height * 0.76;
+      const length = Math.min(width * 0.58, (baseY - 38) / heightPerEdge);
+      const cx = width * 0.43;
+      const left = { x: cx - length / 2, y: baseY }, right = { x: cx + length / 2, y: baseY };
+      const m = { x: cx, y: baseY - length * heightPerEdge };
+      const center = { x: cx, y: (m.y + baseY) / 2 };
+      this.drawLine(left, right, palette.cage, 2.4);
+      this.drawLine(left, m, palette.guide, 1.5);
+      this.drawLine(right, m, palette.guide, 1.5);
+      this.drawLine(m, { x: cx, y: baseY }, palette.guide, 1, [4, 4]);
+      this.drawCenterDistance(center, right, "d=R+r", palette, width, -1);
+      this.drawDimension(left, right, derivation.edgeLabel, { x: 0, y: height * 0.15 }, palette.dimension, width);
+      const radius = Math.max(5, Math.min(10, width * 0.022));
+      for (const p of [left, right]) this.drawAtom(p, radius, palette.metal, palette.metalDark);
+      this.drawAtom(center, radius * 0.65, palette.gap, palette.gap);
+      this.drawLine({ x: cx - 3, y: m.y }, { x: cx + 3, y: m.y }, palette.dimension, 1.5);
+      this.drawShortLabel(m, "M：对棱中点", palette.dimension, width, { x: 44, y: 0 });
     }
 
     drawOctahedron(width, height, palette, derivation, distorted) {
-      const points = distorted
-        ? [
-            this.p(width, height, 0.50, 0.25), this.p(width, height, 0.50, 0.67),
-            this.p(width, height, 0.13, 0.47), this.p(width, height, 0.87, 0.47),
-            this.p(width, height, 0.50, 0.77), this.p(width, height, 0.50, 0.17)
-          ]
-        : [
-            this.p(width, height, 0.50, 0.15), this.p(width, height, 0.50, 0.80),
-            this.p(width, height, 0.17, 0.48), this.p(width, height, 0.83, 0.48),
-            this.p(width, height, 0.50, 0.66), this.p(width, height, 0.50, 0.31)
-          ];
-      const center = this.p(width, height, 0.50, 0.48);
-      const ring = [2, 5, 3, 4];
-
-      ring.forEach((index, position) => {
-        this.drawLine(points[index], points[ring[(position + 1) % ring.length]], palette.cage, 2.1, index === 5 ? [5, 5] : []);
-        this.drawLine(points[0], points[index], palette.cage, 2.1, index === 5 ? [5, 5] : []);
-        this.drawLine(points[1], points[index], palette.cage, 2.1, index === 5 ? [5, 5] : []);
-      });
-
+      // An axial plane contains four vertices; the other two are outside this plane.
+      const ratio = distorted ? 1 / Math.sqrt(2) : 1;
+      const topY = Math.max(36, height * 0.20), bottomY = height * 0.87;
+      const center = { x: width * 0.43, y: (topY + bottomY) / 2 };
+      const rx = Math.min(width * 0.30, (bottomY - topY) / (2 * ratio)), ry = ratio * rx;
+      const top = { x: center.x, y: center.y - ry }, bottom = { x: center.x, y: center.y + ry };
+      const left = { x: center.x - rx, y: center.y }, right = { x: center.x + rx, y: center.y };
+      const ring = [top, right, bottom, left];
+      ring.forEach((p, i) => this.drawLine(p, ring[(i + 1) % 4], palette.cage, 2.2));
       if (distorted) {
-        this.drawCenterDistance(center, points[0], derivation.edgeLabel, palette, width, 1, false, this.p(width, height, 0.66, 0.31));
-        this.drawCenterDistance(center, points[3], derivation.distanceLabel, palette, width, -1, true, this.p(width, height, 0.72, 0.58));
-        this.drawShortLabel({ x: width * 0.74, y: height * 0.78 }, derivation.secondaryLabel, palette.dimension, width);
+        this.drawCenterDistance(center, top, "短：a/2", palette, width, -1);
+        this.drawCenterDistance(center, right, "长：a/√2", palette, width, 1);
       } else {
-        this.drawCenterDistance(center, points[3], derivation.distanceLabel, palette, width, -1);
-        this.drawShortLabel(this.midpoint(points[0], points[3]), derivation.edgeLabel, palette.cage, width, { x: width * 0.02, y: -height * 0.07 });
-        if (derivation.secondaryLabel) {
-          this.drawShortLabel({ x: width * 0.79, y: height * 0.77 }, derivation.secondaryLabel, palette.guide, width);
-        }
+        this.drawCenterDistance(center, right, "d=R+r", palette, width, -1);
+        this.drawShortLabel(this.midpoint(right, bottom), derivation.edgeLabel, palette.dimension, width, { x: 28, y: 8 });
       }
-
-      points.forEach((point) => this.drawAtom(point, Math.max(8, width * 0.029), palette.metal, palette.metalDark));
-      this.drawAtom(center, Math.max(5, width * 0.019), palette.gap, palette.gap);
-      this.drawShortLabel(center, "r", palette.gap, width, { x: width * 0.042, y: height * 0.01 });
+      const radius = Math.max(5, Math.min(10, width * 0.022));
+      ring.forEach(p => this.drawAtom(p, radius, palette.metal, palette.metalDark));
+      this.drawAtom(center, radius * 0.65, palette.gap, palette.gap);
     }
 
     drawCenterDistance(start, end, label, palette, width, side = 1, dashed = false, labelPoint = null) {
@@ -965,52 +952,26 @@
       ctx.closePath();
     }
 
-    p(width, height, x, y) {
-      return { x: width * x, y: height * y };
-    }
-
     midpoint(a, b) {
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
 
-    average(points) {
-      return {
-        x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-        y: points.reduce((sum, point) => sum + point.y, 0) / points.length
-      };
-    }
   }
 
-  function representativeNeighborAtoms(crystal, siteType, site, currentAtoms) {
-    if (crystal.id === "bcc") {
-      return bccNeighborAtoms(crystal.lattice, siteType, site);
-    }
+  function representativeNeighborAtoms(crystal, siteType, site) {
     if (crystal.id === "hcp") {
       return hcpNeighborAtoms(crystal.lattice, siteType, site);
     }
-    if (crystal.id === "fcc") {
-      const cluster = buildInterstitialCluster(crystal.id, siteType);
-      return cluster.metals.map((atom) => ({
-        elem: "M",
-        x: site.x + atom.x,
-        y: site.y + atom.y,
-        z: site.z + atom.z
-      }));
-    }
-
-    return findNearestMetalAtoms(site, currentAtoms, siteType === "tetra" ? 4 : 6);
-  }
-
-  function bccNeighborAtoms(lattice, siteType, site) {
-    const a = lattice.a || 1;
+    const a = crystal.lattice.a;
+    const basis = crystal.atoms.filter(p => p.elem === "M" && p.x < 1 && p.y < 1 && p.z < 1);
     const origin = [site.x, site.y, site.z].map(value => Math.floor(value / a));
     const atoms = [];
-    // Include periodic neighbors outside the displayed cell, never invented face-center atoms.
+    // Use the periodic metal basis, including neighbors beyond the teaching cell.
     for (let i = origin[0] - 1; i <= origin[0] + 1; i += 1) {
       for (let j = origin[1] - 1; j <= origin[1] + 1; j += 1) {
         for (let k = origin[2] - 1; k <= origin[2] + 1; k += 1) {
-          for (const offset of [0, 0.5]) {
-            atoms.push({ elem: "M", x: (i + offset) * a, y: (j + offset) * a, z: (k + offset) * a });
+          for (const p of basis) {
+            atoms.push({ elem: "M", x: (i + p.x) * a, y: (j + p.y) * a, z: (k + p.z) * a });
           }
         }
       }
@@ -1018,25 +979,17 @@
     return findNearestMetalAtoms(site, atoms, siteType === "tetra" ? 4 : 6);
   }
 
-  function metalCrystalZoom(crystal, supercell, container, selectedSiteKey) {
-    if (crystal?.id === "bcc" && selectedSiteKey) {
-      const aspect = (container?.clientWidth || 1) / (container?.clientHeight || 1);
-      return (supercell === 2 ? 1.15 : 2.5) * Math.min(1, aspect);
-    }
-    if (crystal?.id === "hcp") {
-      const aspect = (container?.clientWidth || 1) / (container?.clientHeight || 1);
-      return (supercell === 2 ? 1.15 : 2.6) * Math.min(1, aspect);
-    }
+  function metalCrystalZoom(crystal, { supercell, selectedInterstitialKey, modelStyle }) {
+    if (crystal.id === "hcp") return supercell === 2 ? 1.15 : 2.6;
+    if (selectedInterstitialKey || modelStyle === "spacefill") return supercell === 2 ? 1.15 : 2.5;
     if (supercell === 2) return 1.28;
     if (crystal?.id === "bcc") return 4.2;
     return 3;
   }
 
-  function teachingStructureZoom(crystal, supercell, container) {
+  function teachingStructureZoom(crystal, supercell) {
     if (crystal?.lattice?.type === "hex-prism") {
-      // Fit narrow portrait-tablet viewers by width, leaving room for status overlays.
-      const aspect = (container?.clientWidth || 1) / (container?.clientHeight || 1);
-      return (supercell === 1 ? 2.6 : 1.15) * Math.min(1, aspect);
+      return supercell === 1 ? 2.6 : 1.15;
     }
     const singleCellZoom = {
       zincblende: 3.1,
@@ -1057,59 +1010,22 @@
     return (supercell === 2 ? expandedZoom : singleCellZoom)[crystal?.id] || 1;
   }
 
-  function buildInterstitialCluster(crystalId, siteType, selectedSite = null, lattice = {}) {
-    const center = { x: 0, y: 0, z: 0 };
-    let metals;
-    let metalRadius;
-    let gapRadius;
-
-    if (crystalId === "bcc") {
-      const a = lattice.a || 1;
-      const site = selectedSite || { x: a / 2, y: siteType === "tetra" ? a / 4 : a / 2, z: 0 };
-      metals = bccNeighborAtoms(lattice, siteType, site).map(atom => subtract(atom, site));
-      metalRadius = Math.sqrt(3) * a / 4;
-      gapRadius = ((siteType === "tetra" ? Math.sqrt(5) : 2) - Math.sqrt(3)) * a / 4;
-    } else if (crystalId === "hcp") {
-      const site = selectedSite || hcpPoint(lattice, ...(siteType === "tetra" ? HCP_TETRA_BASIS[2] : HCP_OCTA_BASIS[0]));
-      metals = hcpNeighborAtoms(lattice, siteType, site).map(atom => subtract(atom, site));
-      metalRadius = (lattice.radius || 1) / 2;
-      gapRadius = Math.min(...metals.map(atom => distance(center, atom))) - metalRadius;
-    } else if (crystalId === "fcc" && siteType === "tetra") {
-      metals = [
-        { x: -0.25, y: -0.25, z: -0.25 }, { x: 0.25, y: 0.25, z: -0.25 },
-        { x: 0.25, y: -0.25, z: 0.25 }, { x: -0.25, y: 0.25, z: 0.25 }
-      ];
-      metalRadius = Math.sqrt(2) / 4;
-      gapRadius = (Math.sqrt(3) - Math.sqrt(2)) / 4;
-    } else if (crystalId === "fcc") {
-      metals = axisOctahedron(0.5);
-      metalRadius = Math.sqrt(2) / 4;
-      gapRadius = (2 - Math.sqrt(2)) / 4;
-    } else if (siteType === "tetra") {
-      const tetraScale = 1 / (2 * Math.sqrt(2));
-      metals = [
-        { x: tetraScale, y: tetraScale, z: tetraScale },
-        { x: -tetraScale, y: -tetraScale, z: tetraScale },
-        { x: -tetraScale, y: tetraScale, z: -tetraScale },
-        { x: tetraScale, y: -tetraScale, z: -tetraScale }
-      ];
-      metalRadius = 0.5;
-      gapRadius = Math.sqrt(6) / 4 - 0.5;
-    } else {
-      metals = axisOctahedron(1 / Math.sqrt(2));
-      metalRadius = 0.5;
-      gapRadius = 1 / Math.sqrt(2) - 0.5;
-    }
-
-    return { center, metals, metalRadius, gapRadius, elem: siteType === "tetra" ? "TET" : "OCT" };
+  function contactRadius(crystal) {
+    if (crystal.id === "hcp") return crystal.lattice.radius / 2;
+    return crystal.lattice.a * Math.sqrt(crystal.id === "bcc" ? 3 : 2) / 4;
   }
 
-  function axisOctahedron(distanceFromCenter) {
-    return [
-      { x: distanceFromCenter, y: 0, z: 0 }, { x: -distanceFromCenter, y: 0, z: 0 },
-      { x: 0, y: distanceFromCenter, z: 0 }, { x: 0, y: -distanceFromCenter, z: 0 },
-      { x: 0, y: 0, z: distanceFromCenter }, { x: 0, y: 0, z: -distanceFromCenter }
-    ];
+  function buildInterstitialCluster(crystal, siteType, selectedSite) {
+    if (!crystal.interstitialSites) return null;
+    const lattice = crystal.lattice;
+    const site = selectedSite || (crystal.id === "hcp"
+      ? hcpPoint(lattice, ...(siteType === "tetra" ? HCP_TETRA_BASIS[2] : HCP_OCTA_BASIS[0]))
+      : scale(crystal.interstitialSites[siteType][0], lattice.a));
+    const center = { x: 0, y: 0, z: 0 };
+    const metals = representativeNeighborAtoms(crystal, siteType, site).map(atom => subtract(atom, site));
+    const metalRadius = contactRadius(crystal);
+    const gapRadius = Math.min(...metals.map(atom => distance(center, atom))) - metalRadius;
+    return { center, metals, metalRadius, gapRadius, elem: siteType === "tetra" ? "TET" : "OCT" };
   }
 
   function findNearestMetalAtoms(site, atoms, count) {
@@ -1184,17 +1100,16 @@
     return atoms;
   }
 
-  function getLatticeTransform(lattice = {}) {
-    const a = lattice.a || 1;
-    const b = lattice.b || 1;
-    const c = lattice.c || 1;
-    const alphaShift = lattice.alphaShift || 0;
-    const betaShift = lattice.betaShift || 0;
-
+  function getLatticeTransform({ a = 1, b = 1, c = 1, alpha = 90, beta = 90, gamma = 90 } = {}) {
+    // a lies along x and b lies in xy. The dot products reproduce all three angles.
+    const cos = angle => angle === 90 ? 0 : Math.cos(angle * Math.PI / 180);
+    const cg = cos(gamma), sg = Math.sqrt(1 - cg * cg), cb = cos(beta);
+    const cy = (cos(alpha) - cb * cg) / sg;
+    const cz = Math.sqrt(1 - cb * cb - cy * cy);
     return (u, v, w) => ({
-      x: a * u + betaShift * w,
-      y: b * v + alphaShift * w,
-      z: c * w
+      x: a * u + b * cg * v + c * cb * w,
+      y: b * sg * v + c * cy * w,
+      z: c * cz * w
     });
   }
 
@@ -1235,29 +1150,9 @@
   }
 
   function buildWurtziteHoneycombAtoms(lattice, supercell) {
-    const atoms = [];
-    const seen = new Set();
-    const centers = hcpHoneycombCenters(lattice, supercell);
-    const c = lattice.c || Math.sqrt(8 / 3);
-    const u = lattice.u || 3 / 8;
-
-    centers.forEach((center) => {
-      for (let k = 0; k <= supercell; k += 1) {
-        const z = k * c;
-        hcpHexVertices(lattice, center, z).forEach((point) => addUniqueAtom(atoms, seen, "Zn", point));
-        addUniqueAtom(atoms, seen, "Zn", { x: center.x, y: center.y, z });
-      }
-
-      for (let k = 0; k < supercell; k += 1) {
-        const baseZ = k * c;
-        hcpHexVertices(lattice, center, baseZ + u * c).forEach((point) => addUniqueAtom(atoms, seen, "Su", point));
-        addUniqueAtom(atoms, seen, "Su", { x: center.x, y: center.y, z: baseZ + u * c });
-        hcpBLayerAtoms(lattice, center, baseZ + c / 2).forEach((point) => addUniqueAtom(atoms, seen, "Zn", point));
-        hcpBLayerAtoms(lattice, center, baseZ + (u + 0.5) * c).forEach((point) => addUniqueAtom(atoms, seen, "Su", point));
-      }
-    });
-
-    return atoms;
+    const sulfurBasis = HCP_METAL_BASIS.map(([u, v, w]) => [u, v, w + lattice.u]);
+    return [...hcpPointsInPrisms(lattice, supercell, HCP_METAL_BASIS, "Zn"),
+      ...hcpPointsInPrisms(lattice, supercell, sulfurBasis, "Su")];
   }
 
   function buildHcpInterstitialSites(lattice, siteType, supercell) {
@@ -1374,20 +1269,6 @@
     return vertices;
   }
 
-  function hcpBLayerAtoms(lattice, center, z) {
-    const s = lattice.radius || 1;
-    const atoms = [];
-    for (let i = 0; i < 3; i += 1) {
-      const angle = Math.PI / 2 + i * (2 * Math.PI / 3);
-      atoms.push({
-        x: center.x + 0.58 * s * Math.cos(angle),
-        y: center.y + 0.58 * s * Math.sin(angle),
-        z
-      });
-    }
-    return atoms;
-  }
-
   function drawHcpHexEdges(viewer, lattice, seen, center, z) {
     const vertices = hcpHexVertices(lattice, center, z);
     for (let i = 0; i < 6; i += 1) {
@@ -1417,23 +1298,18 @@
     drawEdges(viewer, [start, end], [[0, 1]]);
   }
 
-  function drawHexPrimitiveSupercell(viewer, lattice, supercell) {
-    const seen = new Set();
+  function drawGridSupercell(viewer, transform, supercell) {
+    // A grid edge belongs to its lower endpoint in exactly one positive direction.
     for (let i = 0; i <= supercell; i += 1) {
       for (let j = 0; j <= supercell; j += 1) {
         for (let k = 0; k <= supercell; k += 1) {
-          if (i < supercell) drawUniquePrimitiveEdge(viewer, lattice, seen, i, j, k, i + 1, j, k);
-          if (j < supercell) drawUniquePrimitiveEdge(viewer, lattice, seen, i, j, k, i, j + 1, k);
-          if (k < supercell) drawUniquePrimitiveEdge(viewer, lattice, seen, i, j, k, i, j, k + 1);
+          const start = transform(i, j, k);
+          if (i < supercell) drawEdges(viewer, [start, transform(i + 1, j, k)], [[0, 1]]);
+          if (j < supercell) drawEdges(viewer, [start, transform(i, j + 1, k)], [[0, 1]]);
+          if (k < supercell) drawEdges(viewer, [start, transform(i, j, k + 1)], [[0, 1]]);
         }
       }
     }
-  }
-
-  function drawUniquePrimitiveEdge(viewer, lattice, seen, i1, j1, k1, i2, j2, k2) {
-    const start = hexPrimitivePoint(lattice, i1, j1, k1);
-    const end = hexPrimitivePoint(lattice, i2, j2, k2);
-    drawUniqueEdge(viewer, seen, start, end);
   }
 
   function hexPrimitivePoint(lattice, i, j, k) {
@@ -1470,14 +1346,6 @@
       y: (a.y + b.y) / 2,
       z: (a.z + b.z) / 2
     };
-  }
-
-  function drawBoxCell(viewer, transform, i, j, k) {
-    const points = [
-      transform(i, j, k), transform(i + 1, j, k), transform(i, j + 1, k), transform(i + 1, j + 1, k),
-      transform(i, j, k + 1), transform(i + 1, j, k + 1), transform(i, j + 1, k + 1), transform(i + 1, j + 1, k + 1)
-    ];
-    drawEdges(viewer, points, [[0, 1], [0, 2], [1, 3], [2, 3], [4, 5], [4, 6], [5, 7], [6, 7], [0, 4], [1, 5], [2, 6], [3, 7]]);
   }
 
   function drawHexCell(viewer, lattice, i, j, k) {

@@ -27,21 +27,20 @@
     buildStructureTabs();
 
     renderer = new window.CrystalRenderer("crystalViewer", elements.viewerStatus, elements.elementLegend);
-    if (renderer.init()) {
-      renderer.setInterstitialSelectionHandler(({ crystal, siteType, key, site }) => {
-        if (crystal.id !== state.crystalId) return;
-        state.selectedInterstitialKey = key;
-        updateInterstitialDetail(crystal, siteType, site);
-      });
-      interstitialRenderer = new window.InterstitialRenderer("interstitialViewer");
-      interstitialRenderer.init();
-      interstitialDiagramRenderer = new window.InterstitialDiagramRenderer("interstitialDiagram");
-      interstitialDiagramRenderer.init();
-      selectCrystal(state.crystalId);
-      bindControls();
-      handleResize();
-      scheduleViewerRefresh();
-    }
+    const has3D = renderer.init();
+    document.querySelector(".viewer-section").classList.toggle("projection-mode", !has3D);
+    elements.resetViewBtn.hidden = !has3D;
+    renderer.setInterstitialSelectionHandler(({ crystal, siteType, key, site }) => {
+      if (crystal.id !== state.crystalId) return;
+      state.selectedInterstitialKey = key;
+      updateInterstitialDetail(crystal, siteType, site);
+    });
+    interstitialDiagramRenderer = new window.InterstitialDiagramRenderer("interstitialDiagram");
+    interstitialDiagramRenderer.init();
+    bindControls();
+    selectCrystal(state.crystalId);
+    handleResize();
+    scheduleViewerRefresh();
   });
 
   function cacheElements() {
@@ -275,8 +274,14 @@
     elements.interstitialCageSwatch.style.background = activeType === "tetra" ? "#a99bff" : "#54d6a0";
     setFormattedContent(elements.interstitialNote, detail.note);
     renderInterstitialDerivation(crystal, activeType, detail);
+    const selection = state.selectedInterstitialKey;
     requestAnimationFrame(() => {
-      interstitialRenderer?.render(crystal, activeType, selectedSite);
+      if (elements.interstitialDetail.hidden || state.crystalId !== crystal.id || state.selectedInterstitialKey !== selection) return;
+      if (!interstitialRenderer) {
+        interstitialRenderer = new window.InterstitialRenderer("interstitialViewer");
+        interstitialRenderer.init(Boolean(renderer.viewer));
+      }
+      interstitialRenderer.render(crystal, activeType, selectedSite);
       interstitialDiagramRenderer?.render(crystal, activeType);
     });
   }
@@ -386,7 +391,7 @@
   }
 
   function handleResize() {
-    if (!renderer || !renderer.viewer) return;
+    if (!renderer) return;
     window.clearTimeout(handleResize.timer);
     handleResize.timer = window.setTimeout(() => {
       refreshViewers();
@@ -400,7 +405,7 @@
   }
 
   function refreshViewers() {
-    if (!renderer || !renderer.viewer) return;
+    if (!renderer) return;
     renderer.resize();
     interstitialRenderer?.resize();
     interstitialDiagramRenderer?.resize();
